@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pelan Latihan Bola Sepak</title>
+<style>
+:root{--bg:#eef0ea;--fg:#17261c;--card:#fff;--bd:#cfd6ca;--ac:#17803f;--mut:#566559;--on:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101712;--fg:#e8efe9;--card:#1b261e;--bd:#2d3b31;--ac:#3fbf74;--mut:#9aab9e;--on:#08130b}}
+:root[data-theme="dark"]{--bg:#101712;--fg:#e8efe9;--card:#1b261e;--bd:#2d3b31;--ac:#3fbf74;--mut:#9aab9e;--on:#08130b}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font:16px/1.45 "Barlow",system-ui,-apple-system,"Segoe UI",sans-serif}
+h1{font:800 1.5rem/1.1 "Barlow Condensed","Arial Narrow",system-ui,sans-serif;margin:0}
+main{max-width:980px;margin:0 auto;padding:14px 14px 28px;display:grid;gap:12px}
+input,textarea,button{font:inherit;color:inherit}
+.title{width:100%;border:0;border-bottom:2px solid var(--bd);background:transparent;font:800 1.5rem/1.2 "Barlow Condensed","Arial Narrow",system-ui,sans-serif;padding:4px 0}
+.title:focus{outline:none;border-color:var(--ac)}
+.pitch{background:#2b8a4e;border-radius:10px;overflow:hidden;touch-action:none;border:1px solid var(--bd)}
+svg{display:block;width:100%;height:auto}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:8px 12px;cursor:pointer;min-height:40px}
+button:hover{border-color:var(--ac)}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+button.pri{background:var(--ac);color:var(--on);border-color:var(--ac);font-weight:700;min-width:96px}
+button.on{background:var(--fg);color:var(--bg)}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px;border:1px solid #0004}
+.steps button{min-width:44px;font-weight:700}
+.steps button.cur{border:2px solid var(--ac);background:var(--card)}
+input[type=range]{flex:1;min-width:140px;accent-color:var(--ac)}
+textarea{width:100%;min-height:68px;border:1px solid var(--bd);border-radius:8px;background:var(--card);padding:8px;resize:vertical}
+label{color:var(--mut);font-size:.9rem}
+.hint{color:var(--mut);font-size:.88rem;margin:0}
+</style>
+</head>
+<body>
+<main>
+  <input id="title" class="title" value="Latihan hantaran segi tiga" aria-label="Tajuk sesi">
+  <div class="pitch"><svg id="svg" viewBox="0 0 100 64" aria-label="Padang bola sepak"></svg></div>
+
+  <div class="row">
+    <button id="play" class="pri">Main</button>
+    <input id="scrub" type="range" min="0" max="2" step="0.01" value="0" aria-label="Garis masa">
+    <label for="speed">Laju</label>
+    <input id="speed" type="range" min="0.4" max="2.5" step="0.1" value="1" style="max-width:120px">
+    <button id="loop" class="on">Ulang</button>
+    <button id="arr" class="on">Anak panah</button>
+    <button id="trail" class="on">Jejak bola</button>
+  </div>
+
+  <div class="row steps" id="steps"></div>
+  <div class="row">
+    <button id="addStep">+ Step baru</button>
+    <button id="delStep">Buang step</button>
+  </div>
+  <textarea id="note" placeholder="Nota untuk step ini, contoh: A hantar kepada B, kemudian lari ke ruang kosong" aria-label="Nota step"></textarea>
+
+  <div class="row">
+    <button data-add="a"><span class="dot" style="background:#2f6fe4"></span>Pemain A</button>
+    <button data-add="b"><span class="dot" style="background:#e5483b"></span>Pemain B</button>
+    <button data-add="cone"><span class="dot" style="background:#f2a413;border-radius:2px"></span>Kon</button>
+    <button data-add="ball"><span class="dot" style="background:#fff"></span>Bola</button>
+    <button id="del">Padam item</button>
+    <button id="reset">Contoh asal</button>
+  </div>
+  <p class="hint">Pilih step, seret pemain atau bola ke tempat baru. Tambah step lagi, ubah kedudukan, dan tekan Main untuk lihat pergerakan beranimasi. Pelan disimpan automatik dalam pelayar ini.</p>
+</main>
+<script>
+const NS='http://www.w3.org/2000/svg',$=id=>document.getElementById(id),svg=$('svg');
+const COL={a:'#2f6fe4',b:'#e5483b',cone:'#f2a413',ball:'#fff'},ORD={cone:0,a:1,b:1,ball:2};
+let items=[],steps=[],cur=0,t=0,playing=false,loop=true,delMode=false,nid=1,last=0,drag=null,nodes={},lastIdx=-1;
+
+function pitch(){
+  const L='fill="none" stroke="#fff" stroke-opacity=".75" stroke-width=".4"';
+  svg.innerHTML=`<defs><pattern id="g" width="10" height="64" patternUnits="userSpaceOnUse"><rect width="5" height="64" fill="#fff" fill-opacity=".05"/></pattern><marker id="ma" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="3.2" markerHeight="3.2" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#a9cbff"/></marker><marker id="mb" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="3.2" markerHeight="3.2" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#ffb9b1"/></marker></defs>
+  <rect width="100" height="64" fill="#2b8a4e"/><rect width="100" height="64" fill="url(#g)"/>
+  <rect x="2" y="2" width="96" height="60" ${L}/><path d="M50 2V62" ${L}/><circle cx="50" cy="32" r="8" ${L}/>
+  <rect x="2" y="14" width="16" height="36" ${L}/><rect x="82" y="14" width="16" height="36" ${L}/>
+  <rect x="2" y="25" width="5" height="14" ${L}/><rect x="93" y="25" width="5" height="14" ${L}/>
+  <g id="guides" style="pointer-events:none"></g><g id="layer"></g>`;
+}
+function add(type,x,y,silent){
+  const id=nid++;items.push({id,type,n:items.filter(i=>i.type===type).length+1});
+  steps.forEach(s=>s.pos[id]=[x,y]);if(!silent){build();render(t);save()}return id;
+}
+function build(){
+  const layer=$('layer');layer.innerHTML='';nodes={};
+  [...items].sort((p,q)=>ORD[p.type]-ORD[q.type]).forEach(it=>{
+    const g=document.createElementNS(NS,'g');g.style.cursor='grab';g.dataset.id=it.id;
+    let h='';
+    if(it.type==='cone')h='<path d="M0 -2.6 L2.4 2 L-2.4 2Z" fill="#f2a413" stroke="#7a4d00" stroke-width=".3"/>';
+    else if(it.type==='ball')h='<circle r="1.5" fill="#fff" stroke="#111" stroke-width=".35"/><path d="M0 -.7 L.7 -.2 L.4 .6 L-.4 .6 L-.7 -.2Z" fill="#111"/>';
+    else h=`<circle r="2.5" fill="${COL[it.type]}" stroke="#fff" stroke-width=".4"/><text y=".9" text-anchor="middle" font-size="2.6" font-weight="700" fill="#fff" style="pointer-events:none">${it.n}</text>`;
+    g.innerHTML='<circle r="4.2" fill="transparent"/>'+h;
+    g.addEventListener('pointerdown',e=>down(e,it.id));
+    layer.appendChild(g);nodes[it.id]=g;
+  });
+}
+function render(s){
+  const i=Math.min(Math.floor(s),steps.length-1),f=s-i,A=steps[i].pos,B=(steps[i+1]||steps[i]).pos,e=f<.5?2*f*f:1-2*(1-f)*(1-f);
+  items.forEach(it=>{const a=A[it.id],b=B[it.id];if(!a||!b||!nodes[it.id])return;
+    nodes[it.id].setAttribute('transform',`translate(${a[0]+(b[0]-a[0])*e} ${a[1]+(b[1]-a[1])*e})`)});
+  guides(s);$('scrub').value=s;
+  const idx=Math.round(s);if(idx!==lastIdx){lastIdx=idx;if(playing)cur=idx;$('note').value=steps[idx].note||'';drawSteps()}
+}
+let showArr=true,showTrail=true;
+function guides(s){
+  const g=$('guides');if(!g)return;let h='';const n=steps.length,i=Math.min(Math.floor(s),n-1),f=s-i,e=f<.5?2*f*f:1-2*(1-f)*(1-f);
+  if(showTrail){
+    items.filter(it=>it.type==='ball').forEach(it=>{
+      const P=steps.map(st=>st.pos[it.id]).filter(Boolean);if(P.length<2)return;
+      h+=`<polyline points="${P.map(p=>p.join(',')).join(' ')}" fill="none" stroke="#fff" stroke-opacity=".4" stroke-width=".5" stroke-dasharray="1 1.2" stroke-linejoin="round"/>`;
+      P.forEach(p=>h+=`<circle cx="${p[0]}" cy="${p[1]}" r=".7" fill="#fff" fill-opacity=".55"/>`);
+      const A=steps[i].pos[it.id],B=(steps[i+1]||steps[i]).pos[it.id];if(!A||!B)return;
+      const T=P.slice(0,i+1);T.push([A[0]+(B[0]-A[0])*e,A[1]+(B[1]-A[1])*e]);
+      h+=`<polyline points="${T.map(p=>p.join(',')).join(' ')}" fill="none" stroke="#fff" stroke-opacity=".95" stroke-width=".7" stroke-linecap="round" stroke-linejoin="round"/>`;
+    });
+  }
+  if(showArr&&i<n-1){
+    items.forEach(it=>{if(it.type!=='a'&&it.type!=='b')return;
+      const a=steps[i].pos[it.id],b=steps[i+1].pos[it.id];if(!a||!b)return;
+      const dx=b[0]-a[0],dy=b[1]-a[1],d=Math.hypot(dx,dy);if(d<3.5)return;
+      const k=(d-3.3)/d;
+      h+=`<line x1="${a[0]}" y1="${a[1]}" x2="${a[0]+dx*k}" y2="${a[1]+dy*k}" stroke="${it.type==='a'?'#a9cbff':'#ffb9b1'}" stroke-width=".7" stroke-dasharray="1.8 1.2" marker-end="url(#m${it.type})"/>`;
+    });
+  }
+  g.innerHTML=h;
+}
+function drawSteps(){
+  $('steps').innerHTML='';
+  steps.forEach((s,i)=>{const b=document.createElement('button');b.textContent='Step '+(i+1);
+    if(i===Math.round(t))b.className='cur';b.onclick=()=>{stop();cur=i;t=i;lastIdx=-1;render(t)};$('steps').appendChild(b)});
+  $('scrub').max=Math.max(steps.length-1,.01);
+}
+function pt(e){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const q=p.matrixTransform(svg.getScreenCTM().inverse());return[Math.max(2,Math.min(98,q.x)),Math.max(2,Math.min(62,q.y))]}
+function down(e,id){
+  if(delMode){items=items.filter(i=>i.id!==id);steps.forEach(s=>delete s.pos[id]);build();render(t);save();return}
+  if(playing)return;
+  cur=Math.round(t);t=cur;drag=id;svg.setPointerCapture(e.pointerId);nodes[id].style.cursor='grabbing';e.preventDefault();
+}
+svg.addEventListener('pointermove',e=>{if(drag==null)return;steps[cur].pos[drag]=pt(e);render(t)});
+['pointerup','pointercancel'].forEach(k=>svg.addEventListener(k,()=>{if(drag!=null){nodes[drag].style.cursor='grab';drag=null;save()}}));
+
+function tick(ts){
+  if(!playing)return;const dt=(ts-last)/1000;last=ts;
+  t+=dt*parseFloat($('speed').value)/1.6;
+  const end=steps.length-1;
+  if(t>=end){if(loop&&end>0){t=0}else{t=end;stop()}}
+  render(t);if(playing)requestAnimationFrame(tick);
+}
+function start(){if(steps.length<2)return;if(t>=steps.length-1)t=0;playing=true;$('play').textContent='Henti';last=performance.now();requestAnimationFrame(tick)}
+function stop(){playing=false;$('play').textContent='Main';cur=Math.round(t)}
+$('play').onclick=()=>playing?stop():start();
+$('scrub').oninput=e=>{stop();t=parseFloat(e.target.value);cur=Math.round(t);render(t)};
+$('loop').onclick=()=>{loop=!loop;$('loop').className=loop?'on':''};
+$('note').oninput=e=>{if(!playing){steps[Math.round(t)].note=e.target.value;save()}};
+$('title').oninput=save;
+$('addStep').onclick=()=>{stop();const i=Math.round(t),c=JSON.parse(JSON.stringify(steps[i]));c.note='';steps.splice(i+1,0,c);cur=t=i+1;lastIdx=-1;render(t);save()};
+$('delStep').onclick=()=>{stop();if(steps.length<2)return;steps.splice(Math.round(t),1);cur=t=Math.max(0,Math.min(Math.round(t),steps.length-1));lastIdx=-1;render(t);save()};
+document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{stop();const k=Math.round(t);t=cur=k;add(b.dataset.add,50+Math.random()*10-5,32+Math.random()*10-5)});
+$('del').onclick=()=>{delMode=!delMode;$('del').className=delMode?'on':'';svg.style.cursor=delMode?'crosshair':''};
+$('reset').onclick=()=>{sample();save()};
+$('arr').onclick=()=>{showArr=!showArr;$('arr').className=showArr?'on':'';render(t)};
+$('trail').onclick=()=>{showTrail=!showTrail;$('trail').className=showTrail?'on':'';render(t)};
+
+function sample(){
+  stop();items=[];steps=[{note:'A pegang bola. B dan C bersedia menerima. D bertahan di tengah.',pos:{}}];nid=1;t=cur=0;lastIdx=-1;
+  const a1=add('a',20,16,1),a2=add('a',34,48,1),a3=add('a',64,20,1),b1=add('b',46,32,1),c1=add('cone',30,32,1),c2=add('cone',56,42,1),ba=add('ball',21,17,1);
+  const clone=(n,m)=>{const s=JSON.parse(JSON.stringify(steps[steps.length-1]));s.note=n;Object.entries(m).forEach(([k,v])=>s.pos[k]=v);steps.push(s)};
+  clone('A hantar bola kepada B (bawah), lalu A lari ke ruang kosong.',{[ba]:[35,49],[a1]:[30,12],[b1]:[50,34]});
+  clone('B terus hantar kepada C. Pemain D cuba memintas.',{[ba]:[65,21],[a2]:[40,44],[a3]:[72,28],[b1]:[58,26]});
+  build();render(0);
+}
+function save(){try{localStorage.setItem('drill1',JSON.stringify({items,steps,nid,title:$('title').value}))}catch(e){}}
+function load(){try{const d=JSON.parse(localStorage.getItem('drill1')||'null');if(d&&d.steps&&d.steps.length){items=d.items;steps=d.steps;nid=d.nid;$('title').value=d.title||'';return true}}catch(e){}return false}
+pitch();
+if(load()){build();render(0)}else sample();
+</script>
+</body>
+</html>
